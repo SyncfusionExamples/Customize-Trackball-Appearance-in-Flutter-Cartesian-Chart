@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:syncfusion_flutter_charts/charts.dart';
 
@@ -8,7 +9,7 @@ class SelectableScatterSeries<T, D> extends ScatterSeries<T, D> {
     required super.dataSource,
     required super.xValueMapper,
     required super.yValueMapper,
-    required this.selectedIndex,
+    required this.selectionListenable,
     this.unselectedOpacity = 0.3,
     super.pointColorMapper,
     super.name,
@@ -18,8 +19,7 @@ class SelectableScatterSeries<T, D> extends ScatterSeries<T, D> {
     super.markerSettings,
   });
 
-  /// The selected data point, or null to show every point normally.
-  final int? selectedIndex;
+  final ValueListenable<int?> selectionListenable;
 
   final double unselectedOpacity;
 
@@ -46,7 +46,7 @@ class SelectableScatterSeries<T, D> extends ScatterSeries<T, D> {
 
   void _updateSelection(ScatterSeriesRenderer<T, D> renderer) {
     (renderer as SelectableScatterSeriesRenderer<T, D>)
-        .updateSelection(selectedIndex, unselectedOpacity);
+        .updateSelection(selectionListenable, unselectedOpacity);
   }
 }
 
@@ -54,14 +54,30 @@ class SelectableScatterSeriesRenderer<T, D>
     extends ScatterSeriesRenderer<T, D> {
   int? _selectedIndex;
   double _unselectedOpacity = 1;
+  ValueListenable<int?>? _selectionListenable;
 
-  void updateSelection(int? selectedIndex, double unselectedOpacity) {
-    if (_selectedIndex == selectedIndex &&
-        _unselectedOpacity == unselectedOpacity) {
+  void updateSelection(
+    ValueListenable<int?> selectionListenable,
+    double unselectedOpacity,
+  ) {
+    if (!identical(_selectionListenable, selectionListenable)) {
+      _selectionListenable?.removeListener(_handleSelectionChanged);
+      _selectionListenable = selectionListenable
+        ..addListener(_handleSelectionChanged);
+    }
+    _unselectedOpacity = unselectedOpacity;
+    _updateSelectedIndex(selectionListenable.value);
+  }
+
+  void _handleSelectionChanged() {
+    _updateSelectedIndex(_selectionListenable!.value);
+  }
+
+  void _updateSelectedIndex(int? selectedIndex) {
+    if (_selectedIndex == selectedIndex) {
       return;
     }
     _selectedIndex = selectedIndex;
-    _unselectedOpacity = unselectedOpacity;
     markNeedsSegmentsPaint();
   }
 
@@ -79,5 +95,11 @@ class SelectableScatterSeriesRenderer<T, D>
   void _fade(Paint paint) {
     final Color color = paint.color;
     paint.color = color.withValues(alpha: color.a * _unselectedOpacity);
+  }
+
+  @override
+  void dispose() {
+    _selectionListenable?.removeListener(_handleSelectionChanged);
+    super.dispose();
   }
 }

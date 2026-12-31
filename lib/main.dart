@@ -37,7 +37,7 @@ class CustomizedTrackball extends StatefulWidget {
 }
 
 class _CustomizedTrackballState extends State<CustomizedTrackball> {
-  int? _selectedIndex;
+  final ValueNotifier<int?> _selectedIndex = ValueNotifier<int?>(null);
   CategoryAxisController? _xAxisController;
   final List<QuarterEarning> _earnings = <QuarterEarning>[
     QuarterEarning(
@@ -77,6 +77,12 @@ class _CustomizedTrackballState extends State<CustomizedTrackball> {
       actual: null,
     ),
   ];
+
+  @override
+  void dispose() {
+    _selectedIndex.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -150,7 +156,7 @@ class _CustomizedTrackballState extends State<CustomizedTrackball> {
                       data.quarter,
                   yValueMapper: (QuarterEarning data, int index) =>
                       data.estimate,
-                  selectedIndex: null,
+                  selectionListenable: _selectedIndex,
                   color: Colors.transparent,
                   borderColor: _estimateColor,
                   borderWidth: 2,
@@ -164,7 +170,7 @@ class _CustomizedTrackballState extends State<CustomizedTrackball> {
                   yValueMapper: (QuarterEarning data, int index) => data.actual,
                   pointColorMapper: (QuarterEarning data, int index) =>
                       _markerColor(data.result),
-                  selectedIndex: null,
+                  selectionListenable: _selectedIndex,
                   markerSettings: const MarkerSettings(width: 16, height: 16),
                 ),
               ],
@@ -194,18 +200,19 @@ class _CustomizedTrackballState extends State<CustomizedTrackball> {
   }
 
   void _handleSelectionChanged(int? selectedIndex) {
-    if (_selectedIndex == selectedIndex) {
+    if (_selectedIndex.value == selectedIndex) {
       return;
     }
-    _selectedIndex = selectedIndex;
+    _selectedIndex.value = selectedIndex;
     _xAxisController?.axis.axisLabelFormatter =
         (AxisLabelRenderDetails details) => _formatAxisLabel(details);
   }
 
   ChartAxisLabel _formatAxisLabel(AxisLabelRenderDetails details) {
-    final TextStyle style = _selectedIndex == null
+    final int? selectedIndex = _selectedIndex.value;
+    final TextStyle style = selectedIndex == null
         ? details.textStyle
-        : details.value.round() == _selectedIndex
+        : details.value.round() == selectedIndex
             ? details.textStyle.copyWith(fontWeight: FontWeight.w600)
             : details.textStyle.copyWith(color: const Color(0xFFA3ABB5));
     return ChartAxisLabel(details.text, style);
@@ -233,12 +240,16 @@ class _EarningLegend extends StatelessWidget {
               children: <Widget>[
                 Positioned(
                   top: 1.5,
-                  child: _marker(color: _missedColor),
+                  child: _marker(
+                    key: const ValueKey<String>('legend-actual-missed'),
+                    color: _missedColor,
+                  ),
                 ),
                 Positioned(
                   right: 0,
                   top: 0,
                   child: _marker(
+                    key: const ValueKey<String>('legend-actual-beat'),
                     color: _beatColor,
                     borderColor: const Color(0xFFEDF3FC),
                     size: _markerSize + 3,
@@ -268,11 +279,13 @@ class _EarningLegend extends StatelessWidget {
   }
 
   Widget _marker({
+    Key? key,
     Color? color,
     Color? borderColor,
     double size = _markerSize,
   }) {
     return Container(
+      key: key,
       width: size,
       height: size,
       decoration: BoxDecoration(
@@ -345,7 +358,8 @@ class _EarningTooltip extends StatelessWidget {
     );
     return Row(
       children: <Widget>[
-        Expanded(
+        SizedBox(
+          width: 100,
           child: Text(
             label,
             style: labelStyle,
@@ -353,9 +367,10 @@ class _EarningTooltip extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
           ),
         ),
-        Flexible(
+        Expanded(
           child: Text(
             value,
+            textAlign: TextAlign.right,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: labelStyle.copyWith(
