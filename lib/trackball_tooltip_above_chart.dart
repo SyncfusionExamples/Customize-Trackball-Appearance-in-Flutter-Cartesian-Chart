@@ -14,6 +14,7 @@ class TrackballTooltipAboveChart extends StatefulWidget {
     super.key,
     required this.chartBuilder,
     required this.tooltipBuilder,
+    this.onSelectionChanged,
     this.tooltipColor = const Color(0xFF1F2937),
     this.tooltipBandHeight = 96,
     this.lineColor,
@@ -27,6 +28,7 @@ class TrackballTooltipAboveChart extends StatefulWidget {
 
   /// Builds the tooltip content for the selected data point index.
   final Widget Function(BuildContext context, int pointIndex) tooltipBuilder;
+  final ValueChanged<int?>? onSelectionChanged;
 
   final Color tooltipColor;
 
@@ -101,11 +103,20 @@ class _TrackballTooltipAboveChartState
         SchedulerPhase.persistentCallbacks) {
       SchedulerBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
-          _selection.value = selection;
+          _updateSelection(selection);
         }
       });
     } else {
-      _selection.value = selection;
+      _updateSelection(selection);
+    }
+  }
+
+  void _updateSelection(TrackballSelection? selection) {
+    final int? previousIndex = _selection.value?.pointIndex;
+    _selection.value = selection;
+    final int? selectedIndex = selection?.pointIndex;
+    if (previousIndex != selectedIndex) {
+      widget.onSelectionChanged?.call(selectedIndex);
     }
   }
 
@@ -137,7 +148,15 @@ class _TrackballTooltipAboveChartState
             children: <Widget>[
               Positioned.fill(
                 top: bandHeight,
-                child: widget.chartBuilder(context, _behavior),
+                child: TapRegion(
+                  behavior: HitTestBehavior.opaque,
+                  onTapOutside: (PointerDownEvent event) {
+                    if (_selection.value != null) {
+                      _behavior.hide();
+                    }
+                  },
+                  child: widget.chartBuilder(context, _behavior),
+                ),
               ),
               ValueListenableBuilder<TrackballSelection?>(
                 valueListenable: _selection,
@@ -307,7 +326,7 @@ class _TooltipBand extends StatelessWidget {
     required this.child,
   });
 
-  static const double _edgePadding = 80;
+  static const double _edgePadding = 16;
   static const double _radius = 14;
   static const Size _pointerSize = Size(28, 10);
   static const String _bodyId = 'body';
