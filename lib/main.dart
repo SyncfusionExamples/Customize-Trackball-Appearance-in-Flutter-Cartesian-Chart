@@ -227,16 +227,21 @@ class _EarningLegend extends StatelessWidget {
         _item(
           'Actual',
           SizedBox(
-            width: _markerSize * 1.65,
-            height: _markerSize,
+            width: _markerSize * 1.65 + 3,
+            height: _markerSize + 3,
             child: Stack(
               children: <Widget>[
-                _marker(color: _missedColor),
+                Positioned(
+                  top: 1.5,
+                  child: _marker(color: _missedColor),
+                ),
                 Positioned(
                   right: 0,
+                  top: 0,
                   child: _marker(
                     color: _beatColor,
                     borderColor: const Color(0xFFEDF3FC),
+                    size: _markerSize + 3,
                   ),
                 ),
               ],
@@ -262,10 +267,14 @@ class _EarningLegend extends StatelessWidget {
     );
   }
 
-  Widget _marker({Color? color, Color? borderColor}) {
+  Widget _marker({
+    Color? color,
+    Color? borderColor,
+    double size = _markerSize,
+  }) {
     return Container(
-      width: _markerSize,
-      height: _markerSize,
+      width: size,
+      height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: color,
