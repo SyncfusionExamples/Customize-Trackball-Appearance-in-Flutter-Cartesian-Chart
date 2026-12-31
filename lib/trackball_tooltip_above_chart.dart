@@ -4,6 +4,8 @@ import 'package:syncfusion_flutter_charts/charts.dart';
 import 'package:syncfusion_flutter_core/core.dart' as sf_core;
 import 'package:syncfusion_flutter_core/theme.dart';
 
+import 'selectable_scatter_series.dart';
+
 /// The selected data point index, and its x position relative to the left edge
 /// of [TrackballTooltipAboveChart].
 typedef TrackballSelection = ({int pointIndex, double anchorX});
@@ -14,6 +16,7 @@ class TrackballTooltipAboveChart extends StatefulWidget {
     super.key,
     required this.chartBuilder,
     required this.tooltipBuilder,
+    this.onSelectionChanged,
     this.tooltipColor = const Color(0xFF1F2937),
     this.tooltipBandHeight = 96,
     this.lineColor,
@@ -27,6 +30,7 @@ class TrackballTooltipAboveChart extends StatefulWidget {
 
   /// Builds the tooltip content for the selected data point index.
   final Widget Function(BuildContext context, int pointIndex) tooltipBuilder;
+  final ValueChanged<int?>? onSelectionChanged;
 
   final Color tooltipColor;
 
@@ -101,11 +105,20 @@ class _TrackballTooltipAboveChartState
         SchedulerPhase.persistentCallbacks) {
       SchedulerBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
-          _selection.value = selection;
+          _updateSelection(selection);
         }
       });
     } else {
-      _selection.value = selection;
+      _updateSelection(selection);
+    }
+  }
+
+  void _updateSelection(TrackballSelection? selection) {
+    final int? previousIndex = _selection.value?.pointIndex;
+    _selection.value = selection;
+    final int? selectedIndex = selection?.pointIndex;
+    if (previousIndex != selectedIndex) {
+      widget.onSelectionChanged?.call(selectedIndex);
     }
   }
 
@@ -192,6 +205,9 @@ class _ExternalTooltipTrackballBehavior extends TrackballBehavior {
         );
 
   final void Function(int? pointIndex, Offset? globalPosition) onPointChanged;
+  final Set<SelectableScatterSeriesRenderer<dynamic, dynamic>>
+      _selectedSeriesRenderers =
+      <SelectableScatterSeriesRenderer<dynamic, dynamic>>{};
 
   @override
   void onPaint(
@@ -281,11 +297,31 @@ class _ExternalTooltipTrackballBehavior extends TrackballBehavior {
     super.show(x, y, coordinateUnit);
     final RenderBox? plotArea = parentBox;
     if (plotArea == null || chartPointInfo.isEmpty) {
+      _clearSelectedSeries();
       onPointChanged(null, null);
       return;
     }
 
     final point = chartPointInfo.first;
+    final Set<SelectableScatterSeriesRenderer<dynamic, dynamic>>
+        selectedSeriesRenderers =
+        <SelectableScatterSeriesRenderer<dynamic, dynamic>>{};
+    for (final pointInfo in chartPointInfo) {
+      final Object? series = pointInfo.series;
+      if (series is SelectableScatterSeriesRenderer<dynamic, dynamic>) {
+        series.updateSelection(point.dataPointIndex, 0.3);
+        selectedSeriesRenderers.add(series);
+      }
+    }
+    for (final SelectableScatterSeriesRenderer<dynamic, dynamic> series
+        in _selectedSeriesRenderers) {
+      if (!selectedSeriesRenderers.contains(series)) {
+        series.updateSelection(null, 0.3);
+      }
+    }
+    _selectedSeriesRenderers
+      ..clear()
+      ..addAll(selectedSeriesRenderers);
     onPointChanged(
       point.dataPointIndex,
       plotArea.localToGlobal(Offset(point.xPosition!, 0)),
@@ -295,7 +331,16 @@ class _ExternalTooltipTrackballBehavior extends TrackballBehavior {
   @override
   void hide() {
     super.hide();
+    _clearSelectedSeries();
     onPointChanged(null, null);
+  }
+
+  void _clearSelectedSeries() {
+    for (final SelectableScatterSeriesRenderer<dynamic, dynamic> series
+        in _selectedSeriesRenderers) {
+      series.updateSelection(null, 0.3);
+    }
+    _selectedSeriesRenderers.clear();
   }
 }
 
@@ -307,7 +352,7 @@ class _TooltipBand extends StatelessWidget {
     required this.child,
   });
 
-  static const double _edgePadding = 80;
+  static const double _edgePadding = 16;
   static const double _radius = 14;
   static const Size _pointerSize = Size(28, 10);
   static const String _bodyId = 'body';
